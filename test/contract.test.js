@@ -7,6 +7,8 @@ const path = require('node:path');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'krikbuzz-contract-'));
 process.env.DATA_PATH = path.join(dataDir, 'data.json');
 process.env.ADMIN_EMAIL = 'admin@krikbuzz.test';
+delete process.env.RESEND_API_KEY;
+delete process.env.EMAIL_FROM;
 const { server } = require('../server');
 let base;
 
@@ -48,6 +50,32 @@ test('required API contract: health, auth, sequenced replay, predictions, chat, 
   });
   assert.equal(login.response.status, 200);
   assert.ok(login.data.token);
+  const wrongCurrentPassword = await request('/api/auth/password/change', {
+    method: 'POST', token: login.data.token,
+    body: JSON.stringify({ currentPassword: 'wrong-password', newPassword: 'a-new-secure-password' })
+  });
+  assert.equal(wrongCurrentPassword.response.status, 401);
+  const changedPassword = await request('/api/auth/password/change', {
+    method: 'POST', token: login.data.token,
+    body: JSON.stringify({ currentPassword: 'a-secure-test-password', newPassword: 'a-new-secure-password' })
+  });
+  assert.equal(changedPassword.response.status, 200);
+  const oldLogin = await request('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test', password: 'a-secure-test-password' })
+  });
+  assert.equal(oldLogin.response.status, 401);
+  const newLogin = await request('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test', password: 'a-new-secure-password' })
+  });
+  assert.equal(newLogin.response.status, 200);
+  const forgot = await request('/api/auth/password/forgot', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test' })
+  });
+  assert.equal(forgot.response.status, 503);
+  const invalidReset = await request('/api/auth/password/reset', {
+    method: 'POST', body: JSON.stringify({ token: 'invalid-token', password: 'a-reset-secure-password' })
+  });
+  assert.equal(invalidReset.response.status, 400);
 
   const denied = await request('/api/matches/demo/simulate', { method: 'POST', token: fan.token });
   assert.equal(denied.response.status, 403);
@@ -125,6 +153,9 @@ test('PWA files are served with installable manifest metadata', async () => {
   const markup = await page.text();
   assert.match(markup, /id="profileMenu"/);
   assert.match(markup, />Log out /);
+  assert.match(markup, /id="changePasswordBtn"/);
+  assert.match(markup, /id="forgotForm"/);
+  assert.match(markup, /id="resetForm"/);
   const manifest = await fetch(`${base}/manifest.webmanifest`);
   assert.equal(manifest.status, 200);
   assert.match(manifest.headers.get('content-type'), /manifest\+json/);

@@ -10,6 +10,8 @@ This repository includes `render.yaml`. Create a Render Web Service from the Git
 
 Fan accounts are created in the UI. Passwords use Node scrypt and API routes use bearer tokens. To designate an admin email, start with `ADMIN_EMAIL=admin@example.com` in the environment before signing up with that address. Only that role can call `POST /api/matches/demo/simulate`.
 
+Signed-in users can change a password from the profile menu. Forgot-password links use one-time, 30-minute tokens and require `RESEND_API_KEY`, `EMAIL_FROM` (a sender verified with Resend), and `APP_URL`. Without those email settings, password reset requests return a setup error; authenticated password changes still work.
+
 ## Optional LLM commentary
 
 Without an LLM endpoint, each ball receives a deterministic one-line template based only on its delivery data, asynchronously after the score event. To call a compatible endpoint, set `LLM_ENDPOINT` and `LLM_API_KEY`; the request supplies only batter, bowler, runs and wicket outcome. Q&A reads the stored scorecard and refuses unsupported questions. Chat moderation includes local blocked-term checks.
@@ -28,6 +30,7 @@ Run `npm test` for API contract coverage of health, signup/login, admin role enf
 
 - `GET /api/health`
 - `POST /api/auth/signup`, `POST /api/auth/login`
+- `POST /api/auth/password/change`, `POST /api/auth/password/forgot`, `POST /api/auth/password/reset`
 - `GET /api/matches`, `GET /api/matches/:id/balls?since=<seq>`
 - WebSocket `/ws?matchId=demo&since=<seq>`
 - `POST /api/matches/:id/predictions` with `{innings,over,bucket}`
