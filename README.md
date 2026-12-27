@@ -1,6 +1,6 @@
-﻿# Krikbuzz Live
+# Krikbuzz Live
 
-A dependency-free Node.js cricket match centre. Run `npm start` then open http://localhost:3000. The demo match `demo` emits a ball every 2.7 seconds, saves the sequence and match data to `data.json`, and replays missed deliveries over WebSocket on reconnect.
+A Node.js cricket match centre. Run `npm install` and `npm start`, then open http://localhost:3000. The demo match `demo` emits a ball every 2.7 seconds, saves the sequence and match data to `data.json`, and replays missed deliveries over WebSocket on reconnect.
 
 ## Deploying to Render
 
@@ -14,6 +14,16 @@ Fan accounts are created in the UI. Passwords use Node scrypt and API routes use
 
 Without an LLM endpoint, each ball receives a deterministic one-line template based only on its delivery data, asynchronously after the score event. To call a compatible endpoint, set `LLM_ENDPOINT` and `LLM_API_KEY`; the request supplies only batter, bowler, runs and wicket outcome. Q&A reads the stored scorecard and refuses unsupported questions. Chat moderation includes local blocked-term checks.
 
+## Bonus features
+
+- Installable PWA: the app shell and latest score snapshot are cached for offline scorecard viewing. Recent deliveries are saved in the browser.
+- Voice Ask: use the microphone button for browser speech recognition; the answer is read aloud when speech synthesis is available. Browser support and microphone permission are required.
+- Wicket push notifications: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and optionally `VAPID_SUBJECT` in the server environment. Generate a key pair with `npx web-push generate-vapid-keys`. Fans sign in and press the bell to subscribe. Push requires HTTPS (localhost is also allowed for development).
+
+## Contract tests
+
+Run `npm test` for API contract coverage of health, signup/login, admin role enforcement, ball sequence and replay, prediction locking, chat moderation and rate limits, grounded Ask, and PWA assets.
+
 ## API
 
 - `GET /api/health`
@@ -24,6 +34,7 @@ Without an LLM endpoint, each ball receives a deterministic one-line template ba
 - `GET /api/matches/:id/leaderboard`
 - `GET/POST /api/matches/:id/chat`
 - `POST /api/matches/:id/ask` with `{question}`
+- `GET /api/push/vapid-public-key`, `POST/DELETE /api/push/subscribe`
 - Admin only: `POST /api/matches/:id/simulate`
 
 Prediction buckets are `0-5`, `6-10`, or `11+`. Prediction access requires a signed-in fan account.
