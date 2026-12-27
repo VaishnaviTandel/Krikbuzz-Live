@@ -121,6 +121,10 @@ test('required API contract: health, auth, sequenced replay, predictions, chat, 
 });
 
 test('PWA files are served with installable manifest metadata', async () => {
+  const page = await fetch(`${base}/`);
+  const markup = await page.text();
+  assert.match(markup, /id="profileMenu"/);
+  assert.match(markup, />Log out /);
   const manifest = await fetch(`${base}/manifest.webmanifest`);
   assert.equal(manifest.status, 200);
   assert.match(manifest.headers.get('content-type'), /manifest\+json/);
