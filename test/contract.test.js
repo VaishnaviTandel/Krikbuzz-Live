@@ -1,6 +1,7 @@
 ﻿const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -9,15 +10,31 @@ process.env.DATA_PATH = path.join(dataDir, 'data.json');
 process.env.ADMIN_EMAIL = 'admin@krikbuzz.test';
 delete process.env.RESEND_API_KEY;
 delete process.env.EMAIL_FROM;
+delete process.env.RESEND_API_URL;
 const { server } = require('../server');
+let emailServer;
+let resetLink;
 let base;
 
 test.before(async () => {
+  emailServer = http.createServer((request, response) => {
+    let payload = '';
+    request.on('data', chunk => { payload += chunk; });
+    request.on('end', () => {
+      const email = JSON.parse(payload);
+      resetLink = email.html.match(/href="([^"]+)"/)?.[1];
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"id":"test-email"}');
+    });
+  });
+  await new Promise(resolve => emailServer.listen(0, '127.0.0.1', resolve));
+  process.env.RESEND_API_URL = `http://127.0.0.1:${emailServer.address().port}/emails`;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(async () => {
   await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => emailServer.close(resolve));
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -72,6 +89,26 @@ test('required API contract: health, auth, sequenced replay, predictions, chat, 
     method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test' })
   });
   assert.equal(forgot.response.status, 503);
+  process.env.RESEND_API_KEY = 'contract-test-key';
+  process.env.EMAIL_FROM = 'Krikbuzz <noreply@example.test>';
+  const resetRequested = await request('/api/auth/password/forgot', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test' })
+  });
+  assert.equal(resetRequested.response.status, 200);
+  assert.ok(resetLink);
+  const resetToken = new URL(resetLink).searchParams.get('resetToken');
+  const resetPassword = await request('/api/auth/password/reset', {
+    method: 'POST', body: JSON.stringify({ token: resetToken, password: 'a-reset-secure-password' })
+  });
+  assert.equal(resetPassword.response.status, 200);
+  const preResetLogin = await request('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test', password: 'a-new-secure-password' })
+  });
+  assert.equal(preResetLogin.response.status, 401);
+  const postResetLogin = await request('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: 'fan@krikbuzz.test', password: 'a-reset-secure-password' })
+  });
+  assert.equal(postResetLogin.response.status, 200);
   const invalidReset = await request('/api/auth/password/reset', {
     method: 'POST', body: JSON.stringify({ token: 'invalid-token', password: 'a-reset-secure-password' })
   });
